@@ -1,10 +1,6 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
-// Version 1.1 BETA (24 August 2007)
-//
-// Change History:
-// Version 1.1 BETA (24 August 2007): added options, priorities, dummies
-// Version 1.0 (15 August 2007): initial release
+// Version 1.1: 25 August 2007
 
 import java.io.*;
 import java.util.*;
@@ -12,7 +8,7 @@ import java.util.*;
 public class TradeMaximizer {
   public static void main(String[] args) { new TradeMaximizer().run(); }
   
-  final String version = "Version 1.1 BETA: 24 August 2007";
+  final String version = "Version 1.1: 25 August 2007";
 
   void run() {
     System.out.println("TradeMaximizer " + version);
