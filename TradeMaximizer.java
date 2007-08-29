@@ -30,8 +30,13 @@ public class TradeMaximizer {
       System.out.println();
     }
 
+    long startTime = System.currentTimeMillis();
     findMatches();
+    long stopTime = System.currentTimeMillis();
     displayMatches();
+
+    if (showElapsedTime)
+      System.out.println("Elapsed time = " + (stopTime-startTime) + "ms");
   }
 
   boolean caseSensitive = false;
@@ -45,6 +50,7 @@ public class TradeMaximizer {
   boolean showStats = true;
   boolean sortByItem = false;
   boolean allowDummies = false;
+  boolean showElapsedTime = false;
 
   static final int NO_PRIORITIES = 0;
   static final int LINEAR_PRIORITIES = 1;
@@ -97,6 +103,8 @@ public class TradeMaximizer {
               sortByItem = true;
             else if (option.equals("ALLOW-DUMMIES"))
               allowDummies = true;
+            else if (option.equals("SHOW-ELAPSED-TIME"))
+              showElapsedTime = true;
             else if (option.equals("LINEAR-PRIORITIES"))
               priorityScheme = LINEAR_PRIORITIES;
             else if (option.equals("TRIANGLE-PRIORITIES"))
