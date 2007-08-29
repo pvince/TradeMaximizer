@@ -1,6 +1,6 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
-// Version 1.1: 25 August 2007
+// Version 1.1: 29 August 2007
 
 import java.io.*;
 import java.util.*;
@@ -8,7 +8,7 @@ import java.util.*;
 public class TradeMaximizer {
   public static void main(String[] args) { new TradeMaximizer().run(); }
   
-  final String version = "Version 1.1: 25 August 2007";
+  final String version = "Version 1.1: 29 August 2007";
 
   void run() {
     System.out.println("TradeMaximizer " + version);
@@ -380,7 +380,7 @@ public class TradeMaximizer {
   int NONE = -1;
   int[] match;
   long[] price;
-  Heap[] heap;
+  Heap.Entry[] heapEntry;
   int[] from;
 
   int sinkFrom;
@@ -388,30 +388,30 @@ public class TradeMaximizer {
   long[] matchCost;
 
   void dijkstra() {
-    clearHeap();
-    Arrays.fill(heap,null);
     Arrays.fill(from,NONE);
+
     sinkFrom = NONE;
     sinkCost = INFINITY;
-
+    
+    Heap heap = new Heap();
     for (int i = ITEMS; i < 2*ITEMS; i++)
-      heap[i] = insert(i,INFINITY);
+      heapEntry[i] = heap.insert(i,INFINITY);
     for (int i = 0; i < ITEMS; i++)
-      heap[i] = insert(i, (match[i] == NONE) ? 0 : INFINITY);
+      heapEntry[i] = heap.insert(i, (match[i] == NONE) ? 0 : INFINITY);
 
-    while (!isEmpty()) {
-      Heap h = extractMin();
-      int id = h.id;
-      long cost = h.cost;
+    while (!heap.isEmpty()) {
+      Heap.Entry minEntry = heap.extractMin();
+      int id = minEntry.id();
+      long cost = minEntry.cost();
       if (cost == INFINITY) break; // everything left is unreachable
       if (id < ITEMS) {
         for (int j = 0; j < wants[id].length; j++) {
           int other = wants[id][j] + ITEMS;
           if (other == match[id]) continue;
           long c = price[id] + wantCost[id][j] - price[other];
-          if (cost + c < heap[other].cost) {
+          if (cost + c < heapEntry[other].cost()) {
             from[other] = id;
-            decreaseCost(heap[other],cost + c);
+            heapEntry[other].decreaseCost(cost + c);
           }
         }
       }
@@ -426,9 +426,9 @@ public class TradeMaximizer {
         int other = match[id];
         long c = price[id] - matchCost[other] - price[other];
         assert c >= 0;
-        if (cost + c < heap[other].cost) {
+        if (cost + c < heapEntry[other].cost()) {
           from[other] = id;
-          decreaseCost(heap[other],cost + c);
+          heapEntry[other].decreaseCost(cost + c);
         }
       }
     }
@@ -438,14 +438,14 @@ public class TradeMaximizer {
     int V = 2*ITEMS;
     match = new int[V];
     price = new long[V];
-    heap  = new Heap[V];
+    heapEntry  = new Heap.Entry[V];
     from = new int[V];
     matchCost = new long[ITEMS];
     
     Arrays.fill(match,NONE);
     for (int i = 0; i < ITEMS; i++) price[i+ITEMS] = cheapestWantCost.get(i);
 
-    for (int round = 0; round < V; round++) {
+    for (int round = 0; round < ITEMS; round++) {
       dijkstra();
 
       // update the matching
@@ -470,7 +470,7 @@ public class TradeMaximizer {
 
       // update the prices
       for (int i = 0; i < V; i++) {
-        price[i] += heap[i].cost;
+        price[i] += heapEntry[i].cost();
       }
     }
   }
@@ -553,61 +553,4 @@ public class TradeMaximizer {
     return name;
   }
 
-  //////////////////////////////////////////////////////////////////////
-  // priority queues implemented as skew heaps
-  
-  static class Heap {
-    int id;
-    long cost;
-    Heap left,right,parent;
-    Heap(int id,long cost) {
-      this.id = id;
-      this.cost = cost;
-    }
-  }
-  
-  static Heap root = null;
-  
-  static void clearHeap() { root = null; }
-  static boolean isEmpty() { return root==null; }
-  
-  static Heap merge(Heap a,Heap b) {
-    if (a == null) return b;
-    if (b == null) return a;
-    if (b.cost < a.cost) { Heap tmp = a; a = b; b = tmp; }
-    { Heap tmp = a.left; a.left = a.right; a.right = tmp; }
-    Heap left = merge(a.left,b);
-    if (left != null) left.parent = a;
-    a.left = left;
-    return a;
-  }
-  
-  static Heap insert(int id,long cost) {
-    Heap h = new Heap(id,cost);
-    root = merge(h,root);
-    root.parent = null;
-    return h;
-  }
-  
-  static void decreaseCost(Heap h,long cost) {
-    assert cost < h.cost;
-    h.cost = cost;
-    if (h == root || cost >= h.parent.cost) return;
-    if (h == h.parent.left) h.parent.left = null;
-    else {
-      assert h == h.parent.right;
-      h.parent.right = null;
-    }
-    h.parent = null;
-    root = merge(root,h);
-    root.parent = null;
-  }
-  
-  static Heap extractMin() {
-    Heap min = root;
-    root = merge(root.left,root.right);
-    if (root != null) root.parent = null;
-    return min;
-  }
-
-}
+} // end TradeMaximizer
