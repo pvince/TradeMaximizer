@@ -1,8 +1,8 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
 // Version 1.2 working
-// $LastChangedDate: 2007-09-03 21:16:33 -0400 (Mon, 03 Sep 2007) $
-// $LastChangedRev$
+// $LastChangedDate: 2007-09-03 21:18:07 -0400 (Mon, 03 Sep 2007) $
+// $LastChangedRevision: 10 $
 
 import java.io.*;
 import java.util.*;
