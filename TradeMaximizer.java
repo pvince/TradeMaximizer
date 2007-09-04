@@ -1,8 +1,8 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
 // Version 1.2 working
-// $LastChangedDate: 2007-09-03 21:18:07 -0400 (Mon, 03 Sep 2007) $
-// $LastChangedRevision: 10 $
+// $LastChangedDate: 2007-09-04 12:44:10 -0400 (Tue, 04 Sep 2007) $
+// $LastChangedRevision: 12 $
 
 import java.io.*;
 import java.util.*;
@@ -33,7 +33,10 @@ public class TradeMaximizer {
     }
 
     long startTime = System.currentTimeMillis();
-    findMatches();
+    graph.freeze();
+    graph.removeImpossibleEdges();
+    graph.freeze();
+    graph.findMatches();
     long stopTime = System.currentTimeMillis();
     displayMatches();
 
@@ -213,8 +216,10 @@ public class TradeMaximizer {
   void fatalError(String msg,int lineNumber) {
     fatalError(msg + " (line " + lineNumber + ")");
   }
-  
+
   //////////////////////////////////////////////////////////////////////
+
+  Graph graph = new Graph();
 
   List< String > errors = new ArrayList< String >();
 
@@ -222,29 +227,13 @@ public class TradeMaximizer {
   // final long NOTRADE  = 1000000000L; // replaced by nonTradeCost
   final long UNIT     = 1L;
 
-  List< String > names;
-  List< String > users;
-  List< Long > cheapestWantCost;
-  List< Boolean > dummy;
-  
   int ITEMS; // the number of items being traded (including dummy items)
   int DUMMY_ITEMS; // the number of dummy items
-  int[][] wants; // wants[i][j] is the jth item wanted by item i
-  long[][] wantCost;
 
   void buildGraph(List< String[] > wantLists) {
-  
-    users = new ArrayList< String >();
-    names = new ArrayList< String >();
-    cheapestWantCost = new ArrayList< Long >();
-    dummy = new ArrayList< Boolean >();
-    
-    HashMap< String,Integer > nameMap = new HashMap< String,Integer >();
+
     HashMap< String,Integer > unknowns = new HashMap< String,Integer >();
     
-    ArrayList< ArrayList< Integer > > wants = new ArrayList< ArrayList< Integer > >();
-    ArrayList< ArrayList< Long > > wantCost = new ArrayList< ArrayList< Long > >();
-
     // create the nodes
     for (int i = 0; i < wantLists.size(); i++) {
       String[] list = wantLists.get(i);
@@ -271,27 +260,16 @@ public class TradeMaximizer {
           list[0] = name;
         }
       }
-      if (nameMap.containsKey(name)) {
+      if (graph.getVertex(name) != null) {
         errors.add("**** Item " + name + " has multiple want lists--ignoring all but first.  (Sometimes the result of an accidental line break in the middle of a want list.)");
         wantLists.set(i, null);
       }
       else {
-        int node = ITEMS++;
+        ITEMS++;
         if (isDummy) DUMMY_ITEMS++;
-        nameMap.put(name,node);
-
-        if (user != null && !isDummy) { // add user name to display name
-          name = sortByItem ? name + " " + user
-                            : user + " " + name;
-        }
-        names.add(name);
-        users.add(user);
-        dummy.add(isDummy);
-        cheapestWantCost.add(nonTradeCost);
-        wants.add(new ArrayList< Integer >());
-        wantCost.add(new ArrayList< Long >());
-
-        if (!isDummy) width = Math.max(width, name.length());
+        Graph.Vertex vertex = graph.addVertex(name,user,isDummy);
+        
+        if (!isDummy) width = Math.max(width, show(vertex).length());
       }
     }
 
@@ -299,11 +277,10 @@ public class TradeMaximizer {
     for (String[] list : wantLists) {
       if (list == null) continue; // skip the duplicate lists
       String fromName = list[0];
-      int fromNode = nameMap.get(fromName);
+      Graph.Vertex fromVertex = graph.getVertex(fromName);
 
       // add the "no-trade" edge to itself
-      wants.get(fromNode).add(fromNode);
-      wantCost.get(fromNode).add(nonTradeCost);
+      graph.addEdge(fromVertex,fromVertex.twin,nonTradeCost);
 
       long position = 1;
       for (int i = 1; i < list.length; i++) {
@@ -313,33 +290,34 @@ public class TradeMaximizer {
           continue;
         }
         if (toName.charAt(0) == '%') {
-          if (users.get(fromNode) == null) {
+          if (fromVertex.user == null) {
             errors.add("**** Dummy item " + toName + " used in want list for item " + fromName + ", which does not have a username.");
             continue;
           }
 
-          toName += " for user " + users.get(fromNode); 
+          toName += " for user " + fromVertex.user; 
         }
-        int toNode = nameMap.containsKey(toName) ? nameMap.get(toName) : -1;
-        if (toNode == -1) {
+        Graph.Vertex toVertex = graph.getVertex(toName);
+        if (toVertex == null) {
           int occurrences = unknowns.containsKey(toName) ? unknowns.get(toName) : 0;
           unknowns.put(toName,occurrences + 1);
+          continue;
         }
-        else if (fromNode == toNode) {
+        
+        toVertex = toVertex.twin; // adjust to the sending vertex
+        if (toVertex == fromVertex.twin) {
           errors.add("**** Item " + toName + " appears in its own want list.");
         }
-        else if (wants.get(fromNode).indexOf(toNode) != -1) {
+        else if (graph.getEdge(fromVertex,toVertex) != null) {
           if (showRepeats)
             errors.add("**** Item " + toName + " is repeated in want list for " + fromName + ".");
         }
-        else if (users.get(fromNode) != null &&
-                 users.get(toNode) != null &&
-                 users.get(fromNode).equals(users.get(toNode)) &&
-                 !dummy.get(toNode)) {
-          errors.add("**** Item "+names.get(fromNode)+" contains item "+names.get(toNode)+" from the same user ("+users.get(fromNode)+")");
+        else if (!toVertex.isDummy &&
+                 fromVertex.user != null &&
+                 fromVertex.user.equals(toVertex.user)) {
+          errors.add("**** Item "+fromVertex.name +" contains item "+toVertex.name+" from the same user ("+fromVertex.user+")");
         }
         else {
-          wants.get(fromNode).add(toNode);
           long cost = UNIT;
           switch (priorityScheme) {
             case LINEAR_PRIORITIES:   cost = position; break;
@@ -348,10 +326,10 @@ public class TradeMaximizer {
           }
 
           // all edges out of a dummy node have the same cost
-          if (dummy.get(fromNode)) cost = nonTradeCost;
-          
-          wantCost.get(fromNode).add(cost);
-          cheapestWantCost.set(toNode,Math.min(cost,cheapestWantCost.get(toNode)));
+          if (fromVertex.isDummy) cost = nonTradeCost;
+
+          graph.addEdge(fromVertex,toVertex,cost);
+
           position += smallStep;
         }
       }
@@ -364,117 +342,12 @@ public class TradeMaximizer {
       errors.add("**** Unknown item " + item + " (" + occurrences + " occurrence" + plural + ")");
     }
 
-    this.wants = new int[ITEMS][];
-    this.wantCost = new long[ITEMS][];
+  } // end buildGraph
 
-    for (int i = 0; i < ITEMS; i++) {
-      this.wants[i] = new int[wants.get(i).size()];
-      this.wantCost[i] = new long[wantCost.get(i).size()];
-      for (int j = 0; j < wants.get(i).size(); j++) {
-        this.wants[i][j] = wants.get(i).get(j);
-        this.wantCost[i][j] = wantCost.get(i).get(j);
-      }
-    }
-  }
-
-  //////////////////////////////////////////////////////////////////////
-  
-  int NONE = -1;
-  int[] match;
-  long[] price;
-  Heap.Entry[] heapEntry;
-  int[] from;
-
-  int sinkFrom;
-  long sinkCost;
-  long[] matchCost;
-
-  void dijkstra() {
-    Arrays.fill(from,NONE);
-
-    sinkFrom = NONE;
-    sinkCost = INFINITY;
-    
-    Heap heap = new Heap();
-    for (int i = ITEMS; i < 2*ITEMS; i++)
-      heapEntry[i] = heap.insert(i,INFINITY);
-    for (int i = 0; i < ITEMS; i++)
-      heapEntry[i] = heap.insert(i, (match[i] == NONE) ? 0 : INFINITY);
-
-    while (!heap.isEmpty()) {
-      Heap.Entry minEntry = heap.extractMin();
-      int id = minEntry.id();
-      long cost = minEntry.cost();
-      if (cost == INFINITY) break; // everything left is unreachable
-      if (id < ITEMS) {
-        for (int j = 0; j < wants[id].length; j++) {
-          int other = wants[id][j] + ITEMS;
-          if (other == match[id]) continue;
-          long c = price[id] + wantCost[id][j] - price[other];
-          if (cost + c < heapEntry[other].cost()) {
-            from[other] = id;
-            heapEntry[other].decreaseCost(cost + c);
-          }
-        }
-      }
-      // id >= ITEMS
-      else if (match[id] == NONE) {
-        if (cost < sinkCost) {
-          sinkFrom = id;
-          sinkCost = cost;
-        }
-      }
-      else {
-        int other = match[id];
-        long c = price[id] - matchCost[other] - price[other];
-        assert c >= 0;
-        if (cost + c < heapEntry[other].cost()) {
-          from[other] = id;
-          heapEntry[other].decreaseCost(cost + c);
-        }
-      }
-    }
-  }
-
-  void findMatches() {
-    int V = 2*ITEMS;
-    match = new int[V];
-    price = new long[V];
-    heapEntry  = new Heap.Entry[V];
-    from = new int[V];
-    matchCost = new long[ITEMS];
-    
-    Arrays.fill(match,NONE);
-    for (int i = 0; i < ITEMS; i++) price[i+ITEMS] = cheapestWantCost.get(i);
-
-    for (int round = 0; round < ITEMS; round++) {
-      dijkstra();
-
-      // update the matching
-      int right = sinkFrom;
-      while (right != NONE) {
-        int left = from[right];
-
-        // unlink right and left from current matches
-        if (match[right] != NONE) match[match[right]] = NONE;
-        if (match[left] != NONE) match[match[left]] = NONE;
-        
-        match[right] = left;
-        match[left] = right;
-
-        // update matchCost
-        int pos = 0;
-        while (wants[left][pos] != right-ITEMS) pos++;
-        matchCost[left] = wantCost[left][pos];
-
-        right = from[left];
-      }
-
-      // update the prices
-      for (int i = 0; i < V; i++) {
-        price[i] += heapEntry[i].cost();
-      }
-    }
+  String show(Graph.Vertex vertex) {
+    if (vertex.user == null || vertex.isDummy) return vertex.name;
+    else if (sortByItem) return vertex.name + " " + vertex.user;
+    else return vertex.user + " " + vertex.name;
   }
 
   //////////////////////////////////////////////////////////////////////
@@ -491,26 +364,27 @@ public class TradeMaximizer {
 
     boolean[] used = new boolean[ITEMS];
     
-    for (int i = 0; i < ITEMS; i++) {
-      if (used[i] || dummy.get(i)) continue;
-      if (match[i] == i+ITEMS) {
-        if (showNonTrades) summary.add(pad(names.get(i)) + " does not trade");
+    for (Graph.Vertex vertex : graph.receivers) {
+      if (vertex.used || vertex.isDummy) continue;
+
+      if (vertex.match == vertex.twin) {
+        if (showNonTrades) summary.add(pad(show(vertex)) + " does not trade");
       }
       else {
         int groupSize = 0;
-        for (int j = i; !used[j]; ) {
+        for (Graph.Vertex v = vertex; !v.used; ) {
           groupSize++;
-          totalCost += matchCost[j];
+          totalCost += v.matchCost;
           
-          used[j] = true;
-          assert match[j] != NONE;
-          int fromItem = match[j] - ITEMS;
-          while (dummy.get(fromItem)) fromItem = match[fromItem] - ITEMS;
-          int toItem = match[j + ITEMS];
-          while (dummy.get(toItem)) toItem = match[toItem + ITEMS];
-          loops.add(pad(names.get(j)) + " receives " + names.get(fromItem));
-          summary.add(pad(names.get(j)) + " receives " + pad(names.get(fromItem)) + " and sends to " + names.get(toItem));
-          j = fromItem;
+          v.used = true;
+          assert v.match != null;
+          Graph.Vertex from = v.match.twin;
+          while (from.isDummy) from = from.match.twin;
+          Graph.Vertex to = v.twin.match;
+          while (to.isDummy) to = to.twin.match;
+          loops.add(pad(show(v)) + " receives " + show(from));
+          summary.add(pad(show(v)) + " receives " + pad(show(from)) + " and sends to " + show(to));
+          v = from;
         }
         numGroups++;
         numTrades += groupSize;
