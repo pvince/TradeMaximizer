@@ -1,8 +1,8 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
 // Version 1.2 working
-// $LastChangedDate: 2007-09-05 23:58:33 -0400 (Wed, 05 Sep 2007) $
-// $LastChangedRevision: 14 $
+// $LastChangedDate: 2007-09-06 16:02:19 -0400 (Thu, 06 Sep 2007) $
+// $LastChangedRevision: 15 $
 
 import java.io.*;
 import java.util.*;
@@ -35,12 +35,33 @@ public class TradeMaximizer {
     long startTime = System.currentTimeMillis();
     graph.freeze();
     graph.removeImpossibleEdges();
-    graph.findMatches();
+    List<List<Graph.Vertex>> bestCycles = graph.findCycles();
+    int bestSumSquares = sumOfSquares(bestCycles);
+    if (iterations > 1) {
+      graph.saveMatches();
+      for (int i = 0; i < iterations-1; i++) {
+        graph.shuffle();
+        List<List<Graph.Vertex>> cycles = graph.findCycles();
+        int sumSquares = sumOfSquares(cycles);
+        if (sumSquares < bestSumSquares) {
+          bestSumSquares = sumSquares;
+          bestCycles = cycles;
+          graph.saveMatches();
+        }
+      }
+      graph.restoreMatches();
+    }
     long stopTime = System.currentTimeMillis();
-    displayMatches();
+    displayMatches(bestCycles);
 
     if (showElapsedTime)
       System.out.println("Elapsed time = " + (stopTime-startTime) + "ms");
+  }
+
+  int sumOfSquares(List<List<Graph.Vertex>> cycles) {
+    int sum = 0;
+    for (List<Graph.Vertex> cycle : cycles) sum += cycle.size()*cycle.size();
+    return sum;
   }
 
   boolean caseSensitive = false;
@@ -65,6 +86,8 @@ public class TradeMaximizer {
   int smallStep = 1;
   int bigStep = 9;
   long nonTradeCost = 1000000000L; // 1 billion
+
+  int iterations = 1;
   
   //////////////////////////////////////////////////////////////////////
   
@@ -132,6 +155,12 @@ public class TradeMaximizer {
               if (!num.matches("[1-9]\\d*"))
                 fatalError("NONTRADE-COST argument must be a positive integer",lineNumber);
               nonTradeCost = Long.parseLong(num);
+            }
+            else if (option.startsWith("ITERATIONS=")) {
+              String num = option.substring(11);
+              if (!num.matches("[1-9]\\d*"))
+                fatalError("ITERATIONS argument must be a positive integer",lineNumber);
+              iterations = Integer.parseInt(num);
             }
             else
               fatalError("Unknown option \""+option+"\"",lineNumber);
@@ -350,9 +379,9 @@ public class TradeMaximizer {
 
   //////////////////////////////////////////////////////////////////////
   
-  void displayMatches() {
+  void displayMatches(List<List<Graph.Vertex>> cycles) {
     int numTrades = 0;
-    int numGroups = 0;
+    int numGroups = cycles.size();
     int totalCost = 0;
     int sumOfSquares = 0;
     List< Integer > groupSizes = new ArrayList< Integer >();
@@ -360,36 +389,23 @@ public class TradeMaximizer {
     List< String > summary = new ArrayList< String >();
     List< String > loops = new ArrayList< String >();
 
-    boolean[] used = new boolean[ITEMS];
-    
-    for (Graph.Vertex vertex : graph.RECEIVERS) {
-      if (vertex.used || vertex.isDummy) continue;
-
-      if (vertex.match == vertex.twin) {
-        if (showNonTrades) summary.add(pad(show(vertex)) + " does not trade");
+    for (List<Graph.Vertex> cycle : cycles) {
+      int size = cycle.size();
+      numTrades += size;
+      sumOfSquares += size*size;
+      groupSizes.add(size);
+      for (Graph.Vertex v : cycle) {
+        assert v.match != v.twin;
+        loops.add(pad(show(v)) + " receives " + show(v.match.twin));
+        summary.add(pad(show(v)) + " receives " + pad(show(v.match.twin)) + " and sends to " + show(v.twin.match));
+        totalCost += v.matchCost;
       }
-      else {
-        int groupSize = 0;
-        for (Graph.Vertex v = vertex; !v.used; ) {
-          groupSize++;
-          totalCost += v.matchCost;
-          
-          v.used = true;
-          assert v.match != null;
-          Graph.Vertex from = v.match.twin;
-          while (from.isDummy) from = from.match.twin;
-          Graph.Vertex to = v.twin.match;
-          while (to.isDummy) to = to.twin.match;
-          loops.add(pad(show(v)) + " receives " + show(from));
-          summary.add(pad(show(v)) + " receives " + pad(show(from)) + " and sends to " + show(to));
-          v = from;
-        }
-        numGroups++;
-        numTrades += groupSize;
-        groupSizes.add(groupSize);
-        sumOfSquares += groupSize*groupSize;
-        
-        loops.add("");
+      loops.add("");
+    }
+    if (showNonTrades) {
+      for (Graph.Vertex v : graph.RECEIVERS) {
+        if (v.match != v.twin && !v.isDummy)
+          summary.add(pad(show(v)) + " does not trade");
       }
     }
 

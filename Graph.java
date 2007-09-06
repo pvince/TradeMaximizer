@@ -25,13 +25,15 @@ public class Graph {
     Vertex twin;
     private int mark = 0; // used for marking as visited in dfs and dijkstra
     Vertex match = null;
-    private Vertex from = null;
     long matchCost = 0;
+    private Vertex from = null;
     private long price = 0;
     private Heap.Entry heapEntry = null;
     private int component = 0;
     boolean used = false;
 
+    Vertex savedMatch = null;
+    long savedMatchCost = 0;
   }
 
   public static class Edge {
@@ -56,6 +58,7 @@ public class Graph {
   }
   
   public Vertex addVertex(String name,String user,boolean isDummy) {
+    assert !frozen;
     assert getVertex(name) == null;
     Vertex receiver = new Vertex(name,user,isDummy,VertexType.RECEIVER);
     receivers.add(receiver);
@@ -70,6 +73,7 @@ public class Graph {
   }
 
   public Edge addEdge(Vertex receiver,Vertex sender,long cost) {
+    assert !frozen;
     Edge edge = new Edge(receiver,sender,cost);
     receiver.edges.add(edge);
     sender.edges.add(edge);
@@ -84,12 +88,18 @@ public class Graph {
     return null;
   }
 
+  boolean frozen = false;
+  
   void freeze() {
+    assert !frozen;
+    
     RECEIVERS = receivers.toArray(new Vertex[0]);
     SENDERS = senders.toArray(new Vertex[0]);
     Edge[] tmp = new Edge[0];
     for (Vertex v : RECEIVERS) v.EDGES = v.edges.toArray(tmp);
     for (Vertex v : SENDERS) v.EDGES = v.edges.toArray(tmp);
+    
+    frozen = true;
   }
 
   List<Vertex> receivers = new ArrayList<Vertex>();
@@ -100,6 +110,7 @@ public class Graph {
   private HashMap<String,Vertex> nameMap = new HashMap<String,Vertex>();
 
   void print() {
+    assert frozen;
     for (Vertex v : RECEIVERS) {
       System.out.print(v.name + " :");
       for (Edge e : v.EDGES) {
@@ -153,6 +164,8 @@ public class Graph {
   }
   
   void removeImpossibleEdges() {
+    assert frozen;
+    
     advanceTimestamp();
     finished = new ArrayList<Vertex>(RECEIVERS.length);
     
@@ -252,7 +265,8 @@ public class Graph {
     }
   } // end dijkstra
 
-  void findMatches() {
+  List<List<Vertex>> findCycles() {
+    assert frozen;
   
     for (Vertex v : RECEIVERS) {
       v.match = null;
@@ -294,6 +308,78 @@ public class Graph {
       for (Vertex v : RECEIVERS) v.price += v.heapEntry.cost();
       for (Vertex v : SENDERS)   v.price += v.heapEntry.cost();
     }
-  } // end findMatches
+
+    elideDummies();
+    advanceTimestamp();
+    List<List<Vertex>> cycles = new ArrayList<List<Vertex>>();
+    
+    for (Vertex vertex : RECEIVERS) {
+      if (vertex.mark == timestamp || vertex.match == vertex.twin) continue;
+
+      List<Vertex> cycle = new ArrayList<Vertex>();
+      Vertex v = vertex;
+      while (v.mark != timestamp) {
+        v.mark = timestamp;
+        cycle.add(v);
+        v = v.match.twin;
+      }
+      cycles.add(cycle);
+    }
+    return cycles;
+  } // end findCycles
+
+  //////////////////////////////////////////////////////////////////////
   
+  static <T> void shuffle(T[] a) {
+    for (int i = a.length; i > 1; i--) {
+      int j = (int)(Math.random() * i);
+      T tmp = a[j];
+      a[j] = a[i-1];
+      a[i-1] = tmp;
+    }
+  }
+  
+  void shuffle() {
+    shuffle(RECEIVERS);
+    for (Vertex v : RECEIVERS) shuffle(v.EDGES);
+
+    // shuffle senders also?
+    //  for (int i = 0; i < RECEIVERS.length; i++) SENDERS[i] = RECEIVERS[i].twin;
+    //  for (Vertex v : SENDERS) shuffle(v.EDGES);
+  }
+
+  void elideDummies() {
+    for (Vertex v : RECEIVERS) {
+      if (v.isDummy) continue;
+
+      while (v.match.isDummy) {
+        Vertex dummySender = v.match;
+        Vertex nextSender = dummySender.twin.match;
+        v.match = nextSender;
+        nextSender.match = v;
+        dummySender.match = dummySender.twin;
+        dummySender.twin.match = dummySender;
+      }
+    }
+  }
+
+  void saveMatches() {
+    for (Vertex v : RECEIVERS) {
+      v.savedMatch = v.match;
+      v.savedMatchCost = v.matchCost;
+    }
+    for (Vertex v : SENDERS) {
+      v.savedMatch = v.match;
+    }
+  }
+  void restoreMatches() {
+    for (Vertex v : RECEIVERS) {
+      v.match = v.savedMatch;
+      v.matchCost = v.savedMatchCost;
+    }
+    for (Vertex v : SENDERS) {
+      v.match = v.savedMatch;
+    }
+  }
+
 } // end Graph
