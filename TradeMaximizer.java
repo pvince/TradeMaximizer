@@ -1,8 +1,8 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
 // Version 1.2 working
-// $LastChangedDate: 2007-09-04 12:44:10 -0400 (Tue, 04 Sep 2007) $
-// $LastChangedRevision: 12 $
+// $LastChangedDate: 2007-09-05 23:58:33 -0400 (Wed, 05 Sep 2007) $
+// $LastChangedRevision: 14 $
 
 import java.io.*;
 import java.util.*;
@@ -35,7 +35,6 @@ public class TradeMaximizer {
     long startTime = System.currentTimeMillis();
     graph.freeze();
     graph.removeImpossibleEdges();
-    graph.freeze();
     graph.findMatches();
     long stopTime = System.currentTimeMillis();
     displayMatches();
@@ -246,7 +245,6 @@ public class TradeMaximizer {
         // remove username from list
         list = Arrays.copyOfRange(list,1,list.length);
         wantLists.set(i,list);
-        assert list.length > 1;
         name = list[0];
       }
       boolean isDummy = (name.charAt(0) == '%');
@@ -364,7 +362,7 @@ public class TradeMaximizer {
 
     boolean[] used = new boolean[ITEMS];
     
-    for (Graph.Vertex vertex : graph.receivers) {
+    for (Graph.Vertex vertex : graph.RECEIVERS) {
       if (vertex.used || vertex.isDummy) continue;
 
       if (vertex.match == vertex.twin) {
