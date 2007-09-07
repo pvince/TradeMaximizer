@@ -1,8 +1,8 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
-// Version 1.2 working
-// $LastChangedDate: 2007-09-07 11:43:26 -0400 (Fri, 07 Sep 2007) $
-// $LastChangedRevision: 18 $
+// Version 1.2a
+// $LastChangedDate: 2007-09-07 16:35:12 -0400 (Fri, 07 Sep 2007) $
+// $LastChangedRevision: 19 $
 
 import java.io.*;
 import java.util.*;
@@ -10,7 +10,7 @@ import java.util.*;
 public class TradeMaximizer {
   public static void main(String[] args) { new TradeMaximizer().run(); }
   
-  final String version = "Version 1.2 working";
+  final String version = "Version 1.2a (7 September 2007)";
 
   void run() {
     System.out.println("TradeMaximizer " + version);
