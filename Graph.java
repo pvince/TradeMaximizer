@@ -107,6 +107,8 @@ public class Graph {
   Vertex[] RECEIVERS;
   Vertex[] SENDERS;
 
+  List<Vertex> orphans = new ArrayList<Vertex>();
+
   private HashMap<String,Vertex> nameMap = new HashMap<String,Vertex>();
 
   void print() {
@@ -162,7 +164,7 @@ public class Graph {
     }
     return goodEdges;
   }
-  
+
   void removeImpossibleEdges() {
     assert frozen;
     
@@ -181,34 +183,48 @@ public class Graph {
     }
     
     // now remove all edges between two different components
-    int xxx = 0;
     for (Vertex v : RECEIVERS) {
       v.EDGES = removeBadEdges(v.EDGES);
-      xxx += v.EDGES.length;
-/*
-      List<Edge> edges = new ArrayList<Edge>(v.edges.size());
-      for (Edge edge : v.edges)
-        if (edge.receiver.component == edge.sender.component)
-          edges.add(edge);
-      v.edges = edges;
-*/
     }
     for (Vertex v : SENDERS) {
       v.EDGES = removeBadEdges(v.EDGES);
-      xxx -= v.EDGES.length;
-/*
-      List<Edge> edges = new ArrayList<Edge>(v.edges.size());
-      for (Edge edge : v.EDGES)
-        if (edge.receiver.component == edge.sender.component)
-          edges.add(edge);
-      v.edges = edges;
-*/
+
       long save = v.minimumInCost;
       v.minimumInCost = Long.MAX_VALUE;
       for (Edge edge : v.EDGES)
         v.minimumInCost = Math.min(edge.cost,v.minimumInCost);
     }
+
+    removeOrphans();
   }
+
+  void removeOrphans() {
+    int goodCount = 0;
+    for (Vertex v : RECEIVERS) {
+      if (v.EDGES.length > 1) goodCount++;
+      else {
+        assert v.EDGES.length == 1;
+        assert v.EDGES[0].sender == v.twin;
+        orphans.add(v);
+      }
+    }
+    if (goodCount == RECEIVERS.length) return;
+    
+    Vertex[] receivers = new Vertex[goodCount];
+    goodCount = 0;
+    for (Vertex v : RECEIVERS) {
+      if (v.EDGES.length > 1) receivers[goodCount++] = v;
+    }
+    RECEIVERS = receivers;
+    Vertex[] senders = new Vertex[goodCount];
+    goodCount = 0;
+    for (Vertex v : SENDERS) {
+      if (v.EDGES.length > 1) senders[goodCount++] = v;
+    }
+    SENDERS = senders;
+  }
+  
+  //////////////////////////////////////////////////////////////////////
 
   Vertex sinkFrom;
   long sinkCost;

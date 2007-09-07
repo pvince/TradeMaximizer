@@ -1,8 +1,8 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
 // Version 1.2 working
-// $LastChangedDate: 2007-09-07 08:55:42 -0400 (Fri, 07 Sep 2007) $
-// $LastChangedRevision: 17 $
+// $LastChangedDate: 2007-09-07 11:43:26 -0400 (Fri, 07 Sep 2007) $
+// $LastChangedRevision: 18 $
 
 import java.io.*;
 import java.util.*;
@@ -33,7 +33,6 @@ public class TradeMaximizer {
     }
 
     long startTime = System.currentTimeMillis();
-    graph.freeze();
     graph.removeImpossibleEdges();
     List<List<Graph.Vertex>> bestCycles = graph.findCycles();
     int bestSumSquares = sumOfSquares(bestCycles);
@@ -101,12 +100,14 @@ public class TradeMaximizer {
   
   //////////////////////////////////////////////////////////////////////
   
-  List< String > options = new ArrayList< String >();
+  List<String> options = new ArrayList<String>();
+  HashSet<String> officialNames = null;
   
-  List< String[] > readWantLists() {
+  List<String[]> readWantLists() {
     try {
       BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
-      List< String[] > wantLists = new ArrayList< String[] >();
+      List<String[]> wantLists = new ArrayList<String[]>();
+      boolean readingOfficialNames = false;
 
       for (int lineNumber = 1;;lineNumber++) {
         String line = in.readLine();
@@ -117,6 +118,8 @@ public class TradeMaximizer {
         if (line.matches("#!.*")) { // declare options
           if (wantLists.size() > 0)
             fatalError("Options (#!...) cannot be declared after first real want list", lineNumber);
+          if (officialNames != null)
+            fatalError("Options (#!...) cannot be declared after official names", lineNumber);
           for (String option : line.toUpperCase().substring(2).trim().split("\\s+")) {
             if (option.equals("CASE-SENSITIVE"))
               caseSensitive = true;
@@ -190,6 +193,39 @@ public class TradeMaximizer {
         if (line.matches("#.*")) continue; // skip comment line
         if (line.indexOf("#") != -1)
           fatalError("Comments (#...) cannot be used after beginning of line",lineNumber);
+          
+
+        // handle official names
+        if (line.equalsIgnoreCase("!BEGIN-OFFICIAL-NAMES")) {
+          if (officialNames != null)
+            fatalError("Cannot begin official names more than once", lineNumber);
+          if (wantLists.size() > 0)
+            fatalError("Official names cannot be declared after first real want list", lineNumber);
+            
+          officialNames = new HashSet<String>();
+          readingOfficialNames = true;
+          continue;
+        }
+        if (line.equalsIgnoreCase("!END-OFFICIAL-NAMES")) {
+          if (!readingOfficialNames)
+            fatalError("!END-OFFICIAL-NAMES without matching !BEGIN-OFFICIAL-NAMES", lineNumber);
+          readingOfficialNames = false;
+          continue;
+        }
+        if (readingOfficialNames) {
+          if (line.charAt(0) == ':')
+            fatalError("Line cannot begin with colon",lineNumber);
+          if (line.charAt(0) == '%')
+            fatalError("Cannot give official names for dummy items",lineNumber);
+            
+          String[] toks = line.split("[:\\s]");
+          String name = toks[0];
+          if (!caseSensitive) name = name.toUpperCase();
+          if (officialNames.contains(name))
+            fatalError("Official name "+name+"+ already defined",lineNumber);
+          officialNames.add(name);
+          continue;
+        }
 
         // check parens for user name
         if (line.indexOf("(") == -1 && requireUsernames)
@@ -305,7 +341,11 @@ public class TradeMaximizer {
           list[0] = name;
         }
       }
-      if (graph.getVertex(name) != null) {
+      if (officialNames != null && !officialNames.contains(name)) {
+        errors.add("**** Cannot define want list for "+name+" because it is not an official name.  (Usually indicates a typo by the item owner.)");
+        wantLists.set(i,null);
+      }
+      else if (graph.getVertex(name) != null) {
         errors.add("**** Item " + name + " has multiple want lists--ignoring all but first.  (Sometimes the result of an accidental line break in the middle of a want list.)");
         wantLists.set(i, null);
       }
@@ -344,8 +384,14 @@ public class TradeMaximizer {
         }
         Graph.Vertex toVertex = graph.getVertex(toName);
         if (toVertex == null) {
-          int occurrences = unknowns.containsKey(toName) ? unknowns.get(toName) : 0;
-          unknowns.put(toName,occurrences + 1);
+          if (officialNames != null && officialNames.contains(toName)) {
+            // this is an official item whose owner did not submit a want list
+            rank += smallStep;            
+          }
+          else {
+            int occurrences = unknowns.containsKey(toName) ? unknowns.get(toName) : 0;
+            unknowns.put(toName,occurrences + 1);
+          }
           continue;
         }
         
@@ -393,6 +439,8 @@ public class TradeMaximizer {
       }
     }
 
+    graph.freeze();
+
     for (Map.Entry< String,Integer > entry : unknowns.entrySet()) {
       String item = entry.getKey();
       int occurrences = entry.getValue();
@@ -435,8 +483,12 @@ public class TradeMaximizer {
     }
     if (showNonTrades) {
       for (Graph.Vertex v : graph.RECEIVERS) {
-        if (v.match != v.twin && !v.isDummy)
-          summary.add(pad(show(v)) + " does not trade");
+        if (v.match == v.twin && !v.isDummy)
+          summary.add(pad(show(v)) + "             does not trade");
+      }
+      for (Graph.Vertex v : graph.orphans) {
+        if (!v.isDummy)
+          summary.add(pad(show(v)) + "             does not trade");
       }
     }
 
@@ -465,6 +517,8 @@ public class TradeMaximizer {
       for (int groupSize : groupSizes) System.out.print(" " + groupSize);
       System.out.println();
       System.out.println("Sum squares = " + sumOfSquares);
+
+//      System.out.println("Orphans     = " + graph.orphans.size());
     }
   }
 
