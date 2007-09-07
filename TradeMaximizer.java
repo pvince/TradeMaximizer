@@ -1,8 +1,8 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
 // Version 1.2 working
-// $LastChangedDate: 2007-09-06 16:02:19 -0400 (Thu, 06 Sep 2007) $
-// $LastChangedRevision: 15 $
+// $LastChangedDate: 2007-09-06 23:48:36 -0400 (Thu, 06 Sep 2007) $
+// $LastChangedRevision: 16 $
 
 import java.io.*;
 import java.util.*;
@@ -47,8 +47,17 @@ public class TradeMaximizer {
           bestSumSquares = sumSquares;
           bestCycles = cycles;
           graph.saveMatches();
+          int[] groups = new int[cycles.size()];
+          for (int j = 0; j < cycles.size(); j++)
+            groups[j] = cycles.get(j).size();
+          Arrays.sort(groups);
+          System.out.print("[ "+sumSquares + " :");
+          for (int j = groups.length-1; j >= 0; j--)
+            System.out.print(" " + groups[j]);
+          System.out.println(" ]");
         }
       }
+      System.out.println();
       graph.restoreMatches();
     }
     long stopTime = System.currentTimeMillis();
@@ -81,6 +90,7 @@ public class TradeMaximizer {
   static final int LINEAR_PRIORITIES = 1;
   static final int TRIANGLE_PRIORITIES = 2;
   static final int SQUARE_PRIORITIES = 3;
+  static final int SCALED_PRIORITIES = 4;
 
   int priorityScheme = NO_PRIORITIES;
   int smallStep = 1;
@@ -138,6 +148,8 @@ public class TradeMaximizer {
               priorityScheme = TRIANGLE_PRIORITIES;
             else if (option.equals("SQUARE-PRIORITIES"))
               priorityScheme = SQUARE_PRIORITIES;
+            else if (option.equals("SCALED-PRIORITIES"))
+              priorityScheme = SCALED_PRIORITIES;
             else if (option.startsWith("SMALL-STEP=")) {
               String num = option.substring(11);
               if (!num.matches("\\d+"))
@@ -309,11 +321,11 @@ public class TradeMaximizer {
       // add the "no-trade" edge to itself
       graph.addEdge(fromVertex,fromVertex.twin,nonTradeCost);
 
-      long position = 1;
+      long rank = 1;
       for (int i = 1; i < list.length; i++) {
         String toName = list[i];
         if (toName.equals(";")) {
-          position += bigStep;
+          rank += bigStep;
           continue;
         }
         if (toName.charAt(0) == '%') {
@@ -347,9 +359,10 @@ public class TradeMaximizer {
         else {
           long cost = UNIT;
           switch (priorityScheme) {
-            case LINEAR_PRIORITIES:   cost = position; break;
-            case TRIANGLE_PRIORITIES: cost = position*(position+1)/2; break;
-            case SQUARE_PRIORITIES:   cost = position*position; break;
+            case LINEAR_PRIORITIES:   cost = rank; break;
+            case TRIANGLE_PRIORITIES: cost = rank*(rank+1)/2; break;
+            case SQUARE_PRIORITIES:   cost = rank*rank; break;
+            case SCALED_PRIORITIES:   cost = rank; break; // assign later
           }
 
           // all edges out of a dummy node have the same cost
@@ -357,8 +370,20 @@ public class TradeMaximizer {
 
           graph.addEdge(fromVertex,toVertex,cost);
 
-          position += smallStep;
+          rank += smallStep;
         }
+      }
+
+      // update costs for those priority schemes that need information such as
+      // number of wants
+      switch (priorityScheme) {
+        case SCALED_PRIORITIES:
+          int n = fromVertex.edges.size()-1;
+          for (Graph.Edge edge : fromVertex.edges) {
+            if (edge.sender != fromVertex.twin)
+              edge.cost = 1 + (edge.cost-1)*2520/n;
+          }
+          break;
       }
     }
 
