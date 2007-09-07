@@ -329,10 +329,14 @@ public class Graph {
   } // end findCycles
 
   //////////////////////////////////////////////////////////////////////
+
+  private Random random = new Random();
+
+  void setSeed(long seed) { random.setSeed(seed); }
   
-  static <T> void shuffle(T[] a) {
+  <T> void shuffle(T[] a) {
     for (int i = a.length; i > 1; i--) {
-      int j = (int)(Math.random() * i);
+      int j = random.nextInt(i);
       T tmp = a[j];
       a[j] = a[i-1];
       a[i-1] = tmp;

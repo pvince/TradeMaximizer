@@ -1,8 +1,8 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
 // Version 1.2 working
-// $LastChangedDate: 2007-09-06 23:48:36 -0400 (Thu, 06 Sep 2007) $
-// $LastChangedRevision: 16 $
+// $LastChangedDate: 2007-09-07 08:55:42 -0400 (Fri, 07 Sep 2007) $
+// $LastChangedRevision: 17 $
 
 import java.io.*;
 import java.util.*;
@@ -173,6 +173,12 @@ public class TradeMaximizer {
               if (!num.matches("[1-9]\\d*"))
                 fatalError("ITERATIONS argument must be a positive integer",lineNumber);
               iterations = Integer.parseInt(num);
+            }
+            else if (option.startsWith("SEED=")) {
+              String num = option.substring(5);
+              if (!num.matches("[1-9]\\d*"))
+                fatalError("SEED argument must be a positive integer",lineNumber);
+              graph.setSeed(Long.parseLong(num));
             }
             else
               fatalError("Unknown option \""+option+"\"",lineNumber);
