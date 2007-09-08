@@ -1,8 +1,8 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
-// Version 1.2b
-// $LastChangedDate: 2007-09-07 19:57:08 -0400 (Fri, 07 Sep 2007) $
-// $LastChangedRevision: 20 $
+// Version 1.2c
+// $LastChangedDate: 2007-09-08 12:34:35 -0400 (Sat, 08 Sep 2007) $
+// $LastChangedRevision: 21 $
 
 import java.io.*;
 import java.util.*;
@@ -10,7 +10,7 @@ import java.util.*;
 public class TradeMaximizer {
   public static void main(String[] args) { new TradeMaximizer().run(); }
   
-  final String version = "Version 1.2b (7 September 2007)";
+  final String version = "Version 1.2c (8 September 2007)";
 
   void run() {
     System.out.println("TradeMaximizer " + version);
@@ -428,14 +428,16 @@ public class TradeMaximizer {
 
       // update costs for those priority schemes that need information such as
       // number of wants
-      switch (priorityScheme) {
-        case SCALED_PRIORITIES:
-          int n = fromVertex.edges.size()-1;
-          for (Graph.Edge edge : fromVertex.edges) {
-            if (edge.sender != fromVertex.twin)
-              edge.cost = 1 + (edge.cost-1)*2520/n;
-          }
-          break;
+      if (!fromVertex.isDummy) {
+        switch (priorityScheme) {
+          case SCALED_PRIORITIES:
+            int n = fromVertex.edges.size()-1;
+            for (Graph.Edge edge : fromVertex.edges) {
+              if (edge.sender != fromVertex.twin)
+                edge.cost = 1 + (edge.cost-1)*2520/n;
+            }
+            break;
+        }
       }
     }
 
