@@ -1,8 +1,8 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
-// Version 1.2c
-// $LastChangedDate: 2007-09-08 12:34:35 -0400 (Sat, 08 Sep 2007) $
-// $LastChangedRevision: 21 $
+// Version 1.3 working
+// $LastChangedDate: 2007-09-12 23:47:14 -0400 (Wed, 12 Sep 2007) $
+// $LastChangedRevision: 22 $
 
 import java.io.*;
 import java.util.*;
@@ -10,7 +10,7 @@ import java.util.*;
 public class TradeMaximizer {
   public static void main(String[] args) { new TradeMaximizer().run(); }
   
-  final String version = "Version 1.2c (8 September 2007)";
+  final String version = "Version 1.3 working";
 
   void run() {
     System.out.println("TradeMaximizer " + version);
@@ -25,6 +25,14 @@ public class TradeMaximizer {
     System.out.println();
 
     buildGraph(wantLists);
+    if (showMissing && officialNames != null && officialNames.size() > 0) {
+      List<String> missing = new ArrayList<String>(officialNames);
+      Collections.sort(missing);
+      for (String name : missing) {
+        System.out.println("**** Missing want list for official name " +name);
+      }
+      System.out.println();
+    }
     if (showErrors && errors.size() > 0) {
       Collections.sort(errors);
       System.out.println("ERRORS:");
@@ -81,6 +89,7 @@ public class TradeMaximizer {
   boolean showSummary = true;
   boolean showNonTrades = true;
   boolean showStats = true;
+  boolean showMissing = false;
   boolean sortByItem = false;
   boolean allowDummies = false;
   boolean showElapsedTime = false;
@@ -139,6 +148,8 @@ public class TradeMaximizer {
               showNonTrades = false;
             else if (option.equals("HIDE-STATS"))
               showStats = false;
+            else if (option.equals("SHOW-MISSING"))
+              showMissing = true;
             else if (option.equals("SORT-BY-ITEM"))
               sortByItem = true;
             else if (option.equals("ALLOW-DUMMIES"))
@@ -353,6 +364,8 @@ public class TradeMaximizer {
         ITEMS++;
         if (isDummy) DUMMY_ITEMS++;
         Graph.Vertex vertex = graph.addVertex(name,user,isDummy);
+        if (officialNames != null && officialNames.contains(name))
+          officialNames.remove(name);
         
         if (!isDummy) width = Math.max(width, show(vertex).length());
       }
