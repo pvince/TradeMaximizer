@@ -1,8 +1,8 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
 // Version 1.3 working
-// $LastChangedDate: 2007-09-12 23:47:14 -0400 (Wed, 12 Sep 2007) $
-// $LastChangedRevision: 22 $
+// $LastChangedDate: 2007-10-03 13:23:40 -0400 (Wed, 03 Oct 2007) $
+// $LastChangedRevision: 23 $
 
 import java.io.*;
 import java.util.*;
@@ -26,6 +26,7 @@ public class TradeMaximizer {
 
     buildGraph(wantLists);
     if (showMissing && officialNames != null && officialNames.size() > 0) {
+      for (String name : usedNames) officialNames.remove(name);
       List<String> missing = new ArrayList<String>(officialNames);
       Collections.sort(missing);
       for (String name : missing) {
@@ -111,6 +112,7 @@ public class TradeMaximizer {
   
   List<String> options = new ArrayList<String>();
   HashSet<String> officialNames = null;
+  List<String> usedNames = new ArrayList<String>();
   
   List<String[]> readWantLists() {
     try {
@@ -365,7 +367,7 @@ public class TradeMaximizer {
         if (isDummy) DUMMY_ITEMS++;
         Graph.Vertex vertex = graph.addVertex(name,user,isDummy);
         if (officialNames != null && officialNames.contains(name))
-          officialNames.remove(name);
+          usedNames.add(name);
         
         if (!isDummy) width = Math.max(width, show(vertex).length());
       }
