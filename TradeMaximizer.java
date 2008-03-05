@@ -1,8 +1,8 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
 // Version 1.3 working
-// $LastChangedDate: 2008-03-05 09:51:37 -0500 (Wed, 05 Mar 2008) $
-// $LastChangedRevision: 24 $
+// $LastChangedDate: 2008-03-05 18:03:29 -0500 (Wed, 05 Mar 2008) $
+// $LastChangedRevision: 25 $
 
 import java.io.*;
 import java.util.*;
@@ -331,6 +331,13 @@ public class TradeMaximizer {
   int ITEMS; // the number of items being traded (including dummy items)
   int DUMMY_ITEMS; // the number of dummy items
 
+  String[] deleteFirst(String[] a) {
+    assert a.length > 0;
+    String[] b = new String[a.length-1];
+    for (int i = 0; i < b.length; i++) b[i] = a[i+1];
+    return b;
+  }
+  
   void buildGraph(List< String[] > wantLists) {
 
     HashMap< String,Integer > unknowns = new HashMap< String,Integer >();
@@ -345,7 +352,9 @@ public class TradeMaximizer {
       if (name.charAt(0) == '(') {
         user = name.replaceAll("#"," "); // restore spaces in username
         // remove username from list
-        list = Arrays.copyOfRange(list,1,list.length);
+        list = deleteFirst(list);
+          // was Arrays.copyOfRange(list,1,list.length);
+          // but that caused problems on Macs
         wantLists.set(i,list);
         name = list[0];
       }
