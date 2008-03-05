@@ -1,8 +1,8 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
 // Version 1.3 working
-// $LastChangedDate: 2007-10-03 13:23:40 -0400 (Wed, 03 Oct 2007) $
-// $LastChangedRevision: 23 $
+// $LastChangedDate: 2008-03-05 09:51:37 -0500 (Wed, 05 Mar 2008) $
+// $LastChangedRevision: 24 $
 
 import java.io.*;
 import java.util.*;
@@ -204,9 +204,15 @@ public class TradeMaximizer {
           continue;
         }
         if (line.matches("#.*")) continue; // skip comment line
-        if (line.indexOf("#") != -1)
-          fatalError("Comments (#...) cannot be used after beginning of line",lineNumber);
-          
+        if (line.indexOf("#") != -1) {
+          if (readingOfficialNames) {
+            if (line.split("[:\\s]")[0].indexOf("#") != -1) {
+              fatalError("# symbol cannot be used in an item name",lineNumber);
+            }
+          }
+          else
+            fatalError("Comments (#...) cannot be used after beginning of line",lineNumber);
+        }
 
         // handle official names
         if (line.equalsIgnoreCase("!BEGIN-OFFICIAL-NAMES")) {
