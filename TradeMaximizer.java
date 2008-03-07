@@ -1,11 +1,12 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
 // Version 1.3 working
-// $LastChangedDate: 2008-03-06 22:51:12 -0500 (Thu, 06 Mar 2008) $
-// $LastChangedRevision: 26 $
+// $LastChangedDate: 2008-03-07 08:47:35 -0500 (Fri, 07 Mar 2008) $
+// $LastChangedRevision: 27 $
 
 import java.io.*;
 import java.util.*;
+import java.text.*;
 
 public class TradeMaximizer {
   public static void main(String[] args) { new TradeMaximizer().run(); }
@@ -562,9 +563,14 @@ public class TradeMaximizer {
     }
 
     
-    System.out.println("Num trades  = " + numTrades + " of " + (ITEMS-DUMMY_ITEMS) + " items");
+    System.out.print("Num trades  = " + numTrades + " of " + (ITEMS-DUMMY_ITEMS) + " items");    
+    if (ITEMS-DUMMY_ITEMS == 0) System.out.println();
+    else System.out.println(new DecimalFormat(" (0.0%)").format(numTrades/(double)(ITEMS-DUMMY_ITEMS)));
+    
     if (showStats) {
-      System.out.println("Total cost  = " + totalCost);
+      System.out.print("Total cost  = " + totalCost);
+      if (numTrades == 0) System.out.println();
+      else System.out.println(new DecimalFormat(" (avg 0.00)").format(totalCost/(double)numTrades));
       System.out.println("Num groups  = " + numGroups);
       System.out.print("Group sizes =");
       Collections.sort(groupSizes);
