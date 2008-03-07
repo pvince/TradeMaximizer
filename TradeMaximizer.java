@@ -1,8 +1,8 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
 // Version 1.3 working
-// $LastChangedDate: 2008-03-05 18:03:29 -0500 (Wed, 05 Mar 2008) $
-// $LastChangedRevision: 25 $
+// $LastChangedDate: 2008-03-06 22:51:12 -0500 (Thu, 06 Mar 2008) $
+// $LastChangedRevision: 26 $
 
 import java.io.*;
 import java.util.*;
@@ -100,6 +100,7 @@ public class TradeMaximizer {
   static final int TRIANGLE_PRIORITIES = 2;
   static final int SQUARE_PRIORITIES = 3;
   static final int SCALED_PRIORITIES = 4;
+  static final int EXPLICIT_PRIORITIES = 5;
 
   int priorityScheme = NO_PRIORITIES;
   int smallStep = 1;
@@ -166,6 +167,8 @@ public class TradeMaximizer {
               priorityScheme = SQUARE_PRIORITIES;
             else if (option.equals("SCALED-PRIORITIES"))
               priorityScheme = SCALED_PRIORITIES;
+            else if (option.equals("EXPLICIT-PRIORITIES"))
+              priorityScheme = EXPLICIT_PRIORITIES;
             else if (option.startsWith("SMALL-STEP=")) {
               String num = option.substring(11);
               if (!num.matches("\\d+"))
@@ -404,6 +407,25 @@ public class TradeMaximizer {
           rank += bigStep;
           continue;
         }
+        if (toName.indexOf('=') >= 0) {
+          if (priorityScheme != EXPLICIT_PRIORITIES) {
+            errors.add("**** Cannot use '=' annotation in item "+toName+" in want list for item "+fromName+" unless using EXPLICIT_PRIORITIES.");
+            continue;
+          }
+          if (!toName.matches("[^=]+=[0-9]+")) {
+            errors.add("**** Item "+toName+" in want list for item "+fromName+" must have the format 'name=number'.");
+            continue;
+          }
+          String[] parts = toName.split("=");
+          assert(parts.length == 2);
+          long explicitCost = Long.parseLong(parts[1]);
+          if (explicitCost < 1) {
+            errors.add("**** Explicit priority must be positive in item "+toName+" in want list for item "+fromName+".");
+            continue;
+          }
+          rank = explicitCost;
+          toName = parts[0];
+        }
         if (toName.charAt(0) == '%') {
           if (fromVertex.user == null) {
             errors.add("**** Dummy item " + toName + " used in want list for item " + fromName + ", which does not have a username.");
@@ -445,6 +467,7 @@ public class TradeMaximizer {
             case TRIANGLE_PRIORITIES: cost = rank*(rank+1)/2; break;
             case SQUARE_PRIORITIES:   cost = rank*rank; break;
             case SCALED_PRIORITIES:   cost = rank; break; // assign later
+            case EXPLICIT_PRIORITIES: cost = rank; break;
           }
 
           // all edges out of a dummy node have the same cost
