@@ -1,0 +1,284 @@
+<html>
+<title>TradeMaximizer Want List Checker</title>
+<script type="text/javascript">
+function setFocus() {
+  document.getElementById("wantlists").focus()
+}
+
+// work-around for cross-platform differences in String.split()
+function mysplit(str,sep1,sep2) {
+  var items = new Array()
+  var item = ""
+  for (var i = 0; i < str.length; i++) {
+    var c = str.charAt(i)
+    if (c == sep1 || c == sep2) {
+      if (item.length > 0) items.push(item)
+      item = ""
+    }
+    else {
+      item += c
+    }
+  }
+  if (item.length > 0) items.push(item)
+  return items
+}
+
+function stripLeadingSpaces(str) {
+  while (str.length > 0 && str.charAt(0) == ' ') {
+    str = str.substr(1)
+  }
+  return str
+}
+
+function shortFormOf(str) {
+  if (str.length < 20) {
+    return "'"+str+"'"
+  }
+  else {
+    return "'"+str.substr(0,19)+"...'"
+  }
+}
+
+var errors = new Array()
+function error(msg) {
+  errors.push(msg)
+}
+function showErrors() {
+  if (errors.length == 0) {
+    return "No errors found."
+  }
+  var text = ""
+  for (var i in errors) {
+    text += errors[i] + "\n\r"
+  }
+  return text
+}
+
+function getOfficialNamesFromSummary() {
+  var summary = document.getElementById("summary").value
+  var names = new Object()
+  var lines = mysplit(summary,'\n','\r')
+  for (var i in lines) {
+    var name = lines[i].toUpperCase()
+
+    name = stripLeadingSpaces(name)
+
+    // skip over comments
+    if (name.length > 0 && name.charAt(0) == '#') continue
+
+    // chop string at the first remaining space (if any)
+    var pos = name.indexOf(" ")
+    if (pos > -1) name = name.substr(0,pos)
+
+    // chop string at the first colon (if any)
+    pos = name.indexOf(":")
+    if (pos > -1) name = name.substr(0,pos)
+
+    // skip over empty lines
+    if (name.length == 0) continue
+
+    // save the official name
+    names[name] = true
+  }
+  return names
+}
+
+function parseWantList(line,requireUsernames,requireColons) {
+  line = stripLeadingSpaces(line)
+
+  if (line.length == 0) return null
+
+  var saveline = shortFormOf(line)
+  line = line.toUpperCase()
+
+  var wantInfo = new Object()
+
+  // get username
+  if (line.length > 0 && line.charAt(0) == '(') {
+    var user = ""
+    line = line.substr(1)
+    while (line.length > 0 && line.charAt(0) != ')') {
+      user += line.charAt(0)
+      line = line.substr(1)
+    }
+    wantInfo.user = user
+
+    if (line.length == 0) {
+      error("Missing ')' in line "+saveline)
+      return null
+    }
+    else {
+      line = line.substr(1)
+    }
+  }
+  else if (requireUsernames) {
+    error("Missing username in line "+saveline)
+  }
+
+  // get item being offered
+  var offer = ""
+  line = stripLeadingSpaces(line)
+  while (line.length > 0 && line.charAt(0) != ' ' && line.charAt(0) != ':') {
+    offer += line.charAt(0)
+    line = line.substr(1)
+  }
+  if (offer.length == 0) {
+    error("Missing item in line "+saveline)
+    return null
+  }
+  else {
+    wantInfo.offer = offer
+  }
+
+  // handle ':'
+  line = stripLeadingSpaces(line)
+  if (line.length > 0 && line.charAt(0) == ':') {
+    line = line.substr(1)
+  }
+  else if (requireColons) {
+    error("Missing colon in line "+saveline)
+  }
+
+  // parse wanted items
+  wantInfo.items = mysplit(line,' ',';')
+
+  return wantInfo
+}
+
+function getItemsFromWantLists() {
+  var wantlists = document.getElementById("wantlists").value
+  var requireUsernames = document.getElementById("requireUsernames").checked
+  var requireColons = document.getElementById("requireColons").checked
+
+  var lines = mysplit(wantlists,'\n','\r')
+  var list = new Array()
+  for (var i in lines) {
+    var wantInfo = parseWantList(lines[i],requireUsernames,requireColons)
+    if (wantInfo != null) list.push(wantInfo)
+  }
+  return list
+}
+
+function checkWantLists() {
+  errors = new Array()
+
+  var names = getOfficialNamesFromSummary()
+  var items = getItemsFromWantLists()
+  var summary = document.getElementById("summary").value
+  var wantlists = document.getElementById("wantlists").value
+  var requireUsernames = document.getElementById("requireUsernames").checked
+  var requireColons = document.getElementById("requireUsernames").checked
+
+  var usernames = new Object()
+  for (var i in items) {
+    var item = items[i]
+    if (item.user != null) usernames[item.offer] = item.user
+  }
+
+  var defined = new Object()
+  for (var i in items) {
+    var item = items[i]
+    if (names[item.offer] == null) {
+      error("Unknown item "+item.offer+" being offered.  Not an official name.")
+    }
+    if (defined[item.offer] != null) {
+      error("Multiple want lists for item "+item.offer+".")
+    }
+    else {
+      defined[item.offer] = true
+    }
+
+    var wanted = new Object()
+    for (var j in item.items) {
+      var id = item.items[j]
+      if (wanted[id] == null) {
+        wanted[id] = true
+      }
+      else {
+        error("Item "+id+" appears twice in want list for "+item.offer+".")
+      }
+
+      if (names[id] == null) {
+        error("Unknown item "+id+" wanted by "+item.offer+".  Not an official name.")
+      }
+
+      if (id == item.offer) {
+        error("Item "+id+" wants itself.")
+      }
+      else if (usernames[id] != null && usernames[id] == usernames[item.offer]) {
+        error("Item "+item.offer+" wants item "+id+" by the same user.")
+      }
+    }
+  }
+
+  document.getElementById("errors").firstChild.nodeValue = showErrors()
+}
+
+function clearMessages() {
+  document.getElementById("errors").firstChild.nodeValue = ""
+}
+</script>
+<body onload="setFocus()">
+<h1>TradeMaximizer Want List Checker</h1>
+
+by <b>cokasaki</b><br>
+Version 0.1: 23 May 2008
+
+<p><font color="red"><i>Warning!  This software is experimental.  It could easily contain all sorts of bugs.  Use at your own risk.  Note that it does not yet support all of TradeMaximizer syntax.  In particular, it does not yet support dummy items or explicit priorities.</i></font>
+
+<p>
+This tool checks for simple errors in want lists used by TradeMaximizer.
+
+<p>
+Cut-and-paste the official summary and your want lists into the text boxes below and click <b>Check</b>.  The results will appear below the button.  (<a href="#instructions">More detailed instructions</a> are at the bottom of the page.)
+
+<p>
+<font color="red">You must have JavaScript enabled for this tool to work.  It has been tested in recent versions of Internet Explorer and Firefox, but might not work in other browsers.</font>
+
+<p>
+<b>Official Summary:</b> (<i>Cut-and-paste official summary here.</i>)
+<table>
+<tr><td><textarea id="summary" cols="60" rows="9"></textarea>
+</table>
+<p>
+<b>Want Lists:</b>  (<i>Cut-and-paste want lists here.</i>)
+<table>
+<tr><td><textarea id="wantlists" cols="60" rows="9"></textarea>
+<tr><td align="center">
+  <input type="checkbox" id="requireUsernames" checked> Require Usernames
+<tr><td align="center">
+  <input type="checkbox" id="requireColons" checked> Require Colons
+<tr><td align="center"><input type="button" value="Check" onclick="checkWantLists()"> <input type="button" value="Clear" onclick="clearMessages()">
+</table>
+
+<p>
+<b>Errors:</b> (<i>Any errors found by the checker will be shown here.</i>)
+<pre id="errors">
+None yet.
+</pre>
+</div>
+
+<hr>
+<p>
+<b><a name="instructions">Detailed Instructions:</b>
+<ul>
+<li> Cut-and-paste the official summary published by the math-trade moderator into the first text box.  This summary defines the item names that can be used in this math trade.
+<li> Cut-and-paste your want lists into the second box, or type them in manually.
+<li> Each individual want list must be entered on a line by itself.  (If the line is too long, it might wrap around in the display.  That's okay, but do not manually split a long want list into several lines.)
+<li> A want list is formatted as 
+<pre>
+   (&lt;username&gt;) &lt;item0&gt; : &lt;item1&gt; ... &lt;itemN&gt;
+</pre>
+Item 0 is the item being offered.  Items 1-N are the items the owner would be willing to accept in exchange.  Here is an example:
+<pre>
+   (Joe) 123-GAR : 017-ABC 291-JUM 653-RAC
+</pre>
+<li> In some trades, the user name and colon are optional.  (Even then, however, they are highly recommended.)  If you wish to suppress error messages about missing usernames or missing colons, uncheck the relevent boxes.
+<li> Click the <b>Check</b> button to check for errors.  The results will appear below the button.
+<li> If desired, you can edit your want lists, and run the checker again.
+<li> Click the <b>Clear</b> button to erase the error display.  This will not erase the official summary or your want lists.
+<li> Send bug reports or suggestions via GeekMail to <b>cokasaki</b>.
+</ul>
+
+</body>
+</html>
