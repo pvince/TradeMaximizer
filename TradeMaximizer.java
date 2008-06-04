@@ -1,8 +1,8 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
 // Version 1.3a
-// $LastChangedDate: 2008-03-07 09:08:08 -0500 (Fri, 07 Mar 2008) $
-// $LastChangedRevision: 28 $
+// $LastChangedDate: 2008-06-04 17:34:50 -0400 (Wed, 04 Jun 2008) $
+// $LastChangedRevision: 30 $
 
 import java.io.*;
 import java.util.*;
@@ -117,6 +117,7 @@ public class TradeMaximizer {
   List<String> usedNames = new ArrayList<String>();
   
   List<String[]> readWantLists() {
+    boolean bigStepFlag = false, smallStepFlag = false;
     try {
       BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
       List<String[]> wantLists = new ArrayList<String[]>();
@@ -166,8 +167,14 @@ public class TradeMaximizer {
               priorityScheme = TRIANGLE_PRIORITIES;
             else if (option.equals("SQUARE-PRIORITIES"))
               priorityScheme = SQUARE_PRIORITIES;
-            else if (option.equals("SCALED-PRIORITIES"))
+            else if (option.equals("SCALED-PRIORITIES")) {
               priorityScheme = SCALED_PRIORITIES;
+              if (bigStepFlag && bigStep != 0)
+                fatalError("Do not set BIG-STEP when using SCALED-PRIORITIES",lineNumber);
+              if (smallStepFlag && smallStep != 1)
+                fatalError("Do not set SMALL-STEP when usuing SCALED-PRIORITIES",lineNumber);
+              bigStep = 0;
+            }
             else if (option.equals("EXPLICIT-PRIORITIES"))
               priorityScheme = EXPLICIT_PRIORITIES;
             else if (option.startsWith("SMALL-STEP=")) {
@@ -175,12 +182,18 @@ public class TradeMaximizer {
               if (!num.matches("\\d+"))
                 fatalError("SMALL-STEP argument must be a non-negative integer",lineNumber);
               smallStep = Integer.parseInt(num);
+              if (priorityScheme == SCALED_PRIORITIES && smallStep != 1)
+                fatalError("Do not set SMALL-STEP when usuing SCALED-PRIORITIES",lineNumber);
+              smallStepFlag = true;
             }
             else if (option.startsWith("BIG-STEP=")) {
               String num = option.substring(9);
               if (!num.matches("\\d+"))
                 fatalError("BIG-STEP argument must be a non-negative integer",lineNumber);
               bigStep = Integer.parseInt(num);
+              if (priorityScheme == SCALED_PRIORITIES && bigStep != 0)
+                fatalError("Do not set BIG-STEP when usuing SCALED-PRIORITIES",lineNumber);
+              bigStepFlag = true;
             }
             else if (option.startsWith("NONTRADE-COST=")) {
               String num = option.substring(14);
