@@ -1,22 +1,195 @@
 // TradeMaximizer.java
 // Created by Chris Okasaki (cokasaki)
 // Version 1.3a
-// $LastChangedDate: 2008-06-04 17:34:50 -0400 (Wed, 04 Jun 2008) $
-// $LastChangedRevision: 30 $
+// $LastChangedDate: 2009-02-25 23:43:03 -0500 (Wed, 25 Feb 2009) $
+// $LastChangedRevision: 32 $
 
 import java.io.*;
+import java.net.*;
 import java.util.*;
 import java.text.*;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import gnu.getopt.*;
+
+interface Metrics {
+  int calculate(List<List<Graph.Vertex>> cycles);
+}
+
+class MetricSumSquares implements Metrics {
+  private List<List<Graph.Vertex>> cycles;
+  private int sumOfSquares;
+
+  public int calculate(List<List<Graph.Vertex>> cycles) {
+    sumOfSquares = 0;
+    for (List<Graph.Vertex> cycle: cycles) sumOfSquares += cycle.size()*cycle.size();
+    this.cycles = cycles;
+    return sumOfSquares;
+  }
+
+  public String toString() {
+    int[] groups = new int[cycles.size()];
+    String str = "[ ";
+
+    for (int j = 0; j < cycles.size(); j++)
+      groups[j] = cycles.get(j).size();
+
+    Arrays.sort(groups);
+
+    str = str + sumOfSquares + " :";
+
+    for (int j = groups.length-1; j >= 0; j--)
+      str = str + " " + groups[j];
+
+    return str + " ]";
+  }
+};
+
+class MetricUsersTrading implements Metrics {
+  private int count;
+
+  public int calculate(List<List<Graph.Vertex>> cycles) {
+    HashSet<String> users = new HashSet<String>();
+
+    for (List<Graph.Vertex> cycle : cycles)
+        for(Graph.Vertex vert : cycle)
+            users.add(vert.user);
+
+    count = users.size();
+
+    return -count;
+  }
+
+  public String toString() {
+    return "[ users trading = " + count + " ]";
+  }
+};
+
+class MetricCombineShipping implements Metrics {
+  private int count;
+
+  public int calculate(List<List<Graph.Vertex>> cycles) {
+    Map<String, Integer> pairs = new HashMap<String, Integer>();
+
+    for (List<Graph.Vertex> cycle : cycles)
+        for(Graph.Vertex vert : cycle) {
+            String key  = vert.user + " receives " + vert.match.twin.user;
+            pairs.put(key, 1 + (pairs.containsKey(key) ? pairs.get(key) : 0));
+        }
+
+    count = 0;
+
+    Iterator iter = pairs.keySet().iterator();
+    //for (Map<String, Integer> entry : pairs.keySet().iterator())
+    while (iter.hasNext()) {
+        String key = (String) iter.next();
+        int value = pairs.get(key).intValue();
+
+        if( value > 1 )
+            count = count + value - 1;
+    }
+
+    return -count;
+  }
+
+  public String toString() {
+    return "[ combine shipping = " + count + " ]";
+  }
+};
+
+class MetricFavorUser implements Metrics {
+  private String user;
+  private int count;
+
+  public MetricFavorUser(String user) { this.user = "(" + user + ")"; }
+
+  public int calculate(List<List<Graph.Vertex>> cycles) {
+    Map<String, Integer> users = new HashMap<String, Integer>();
+    Integer xyz = null;
+    int sum = 0;
+
+    for (List<Graph.Vertex> cycle : cycles)
+        for(Graph.Vertex vert : cycle) {
+	    String user = vert.user.toUpperCase();
+            users.put(user, 1 + (users.containsKey(user) ? users.get(user) : 0));
+	}
+
+    xyz = users.get(this.user);
+    if( xyz != null )
+      count = xyz.intValue();
+    else
+      count = 0;
+
+    return -count;
+  }
+
+  public String toString() {
+    return "[ " + user + " trading = " + count + " ]";
+  }
+};
+
+class MetricUsersSumOfSquares implements Metrics {
+  private int sum;
+  private int count;
+
+  public int calculate(List<List<Graph.Vertex>> cycles) {
+    Map<String, Integer> users = new HashMap<String, Integer>();
+    sum = 0;
+
+    for (List<Graph.Vertex> cycle : cycles)
+        for(Graph.Vertex vert : cycle)
+            users.put(vert.user, 1 + (users.containsKey(vert.user) ? users.get(vert.user) : 0));
+
+    count = users.size();
+
+    for (Integer user : users.values())
+        sum += user.intValue()*user.intValue();
+	//if (debug) {
+        //  System.out.print("Sizes:");
+        //  for (Integer user : users.values())
+        //    System.out.print(" " + user.intValue());
+        //  System.out.println();
+        //}
+
+    return sum;
+  }
+
+  public String toString() {
+    return "[ users trading = " + count + ", sum of squares = " + sum + " ]";
+  }
+};
 
 public class TradeMaximizer {
-  public static void main(String[] args) { new TradeMaximizer().run(); }
+  public static void main(String[] args) { new TradeMaximizer().run(args); }
   
   final String version = "Version 1.3a";
 
-  void run() {
+  Metrics metric = new MetricSumSquares();
+
+  void run(String[] args) {
+    InputStream istream = System.in;
+
     System.out.println("TradeMaximizer " + version);
+
+    String filename = parseArgs(args, false);
+
+    if( filename != null ) {
+      System.out.println("Input from: " + filename);
+
+      try {
+        if (filename.startsWith("http:") || filename.startsWith("ftp:")) {
+          URL url = new URL(filename);
+          istream = url.openStream();
+        }
+        else
+          istream = new FileInputStream(filename);
+      }
+      catch (IOException ex) {
+        fatalError(ex.toString());
+      }
+    }
     
-    List< String[] > wantLists = readWantLists();
+    List< String[] > wantLists = readWantLists(istream);
     if (wantLists == null) return;
     if (options.size() > 0) {
       System.out.print("Options:");
@@ -24,6 +197,29 @@ public class TradeMaximizer {
       System.out.println();
     }
     System.out.println();
+
+    try {
+      MessageDigest digest = MessageDigest.getInstance("MD5");
+      for (String[] wset : wantLists) {
+        for (String w : wset) {
+  	  digest.update((byte)' ');
+  	  digest.update(w.getBytes());
+        }
+  	digest.update((byte)'\n');
+      }
+      System.out.println("Input Checksum: " + toHexString(digest.digest()));
+    }
+    catch (NoSuchAlgorithmException ex) { }
+
+    parseArgs(args, true);
+
+    if( iterations > 1 && seed == -1 ) {
+      seed = System.currentTimeMillis();
+      System.out.println("No explicit SEED, using " + seed);
+    }
+
+    if ( ! (metric instanceof MetricSumSquares) && priorityScheme != NO_PRIORITIES )
+      System.out.println("Warning: using priorities with the non-default metric is normally worthless");
 
     buildGraph(wantLists);
     if (showMissing && officialNames != null && officialNames.size() > 0) {
@@ -45,26 +241,25 @@ public class TradeMaximizer {
     long startTime = System.currentTimeMillis();
     graph.removeImpossibleEdges();
     List<List<Graph.Vertex>> bestCycles = graph.findCycles();
-    int bestSumSquares = sumOfSquares(bestCycles);
+    int bestMetric = metric.calculate(bestCycles);
+
     if (iterations > 1) {
+      System.out.println(metric);
       graph.saveMatches();
+
       for (int i = 0; i < iterations-1; i++) {
         graph.shuffle();
         List<List<Graph.Vertex>> cycles = graph.findCycles();
-        int sumSquares = sumOfSquares(cycles);
-        if (sumSquares < bestSumSquares) {
-          bestSumSquares = sumSquares;
+        int newMetric = metric.calculate(cycles);
+
+        if (newMetric < bestMetric) {
+          bestMetric = newMetric;
           bestCycles = cycles;
           graph.saveMatches();
-          int[] groups = new int[cycles.size()];
-          for (int j = 0; j < cycles.size(); j++)
-            groups[j] = cycles.get(j).size();
-          Arrays.sort(groups);
-          System.out.print("[ "+sumSquares + " :");
-          for (int j = groups.length-1; j >= 0; j--)
-            System.out.print(" " + groups[j]);
-          System.out.println(" ]");
+          System.out.println(metric);
         }
+        else if (verbose)
+          System.out.println("# " + metric);
       }
       System.out.println();
       graph.restoreMatches();
@@ -74,12 +269,6 @@ public class TradeMaximizer {
 
     if (showElapsedTime)
       System.out.println("Elapsed time = " + (stopTime-startTime) + "ms");
-  }
-
-  int sumOfSquares(List<List<Graph.Vertex>> cycles) {
-    int sum = 0;
-    for (List<Graph.Vertex> cycle : cycles) sum += cycle.size()*cycle.size();
-    return sum;
   }
 
   boolean caseSensitive = false;
@@ -95,6 +284,7 @@ public class TradeMaximizer {
   boolean sortByItem = false;
   boolean allowDummies = false;
   boolean showElapsedTime = false;
+  long seed = -1;
 
   static final int NO_PRIORITIES = 0;
   static final int LINEAR_PRIORITIES = 1;
@@ -109,6 +299,9 @@ public class TradeMaximizer {
   long nonTradeCost = 1000000000L; // 1 billion
 
   int iterations = 1;
+
+  boolean verbose = false;
+  boolean debug = false;
   
   //////////////////////////////////////////////////////////////////////
   
@@ -116,10 +309,9 @@ public class TradeMaximizer {
   HashSet<String> officialNames = null;
   List<String> usedNames = new ArrayList<String>();
   
-  List<String[]> readWantLists() {
-    boolean bigStepFlag = false, smallStepFlag = false;
+  List<String[]> readWantLists(InputStream istream) {
     try {
-      BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+      BufferedReader in = new BufferedReader(new InputStreamReader(istream));
       List<String[]> wantLists = new ArrayList<String[]>();
       boolean readingOfficialNames = false;
 
@@ -167,14 +359,8 @@ public class TradeMaximizer {
               priorityScheme = TRIANGLE_PRIORITIES;
             else if (option.equals("SQUARE-PRIORITIES"))
               priorityScheme = SQUARE_PRIORITIES;
-            else if (option.equals("SCALED-PRIORITIES")) {
+            else if (option.equals("SCALED-PRIORITIES"))
               priorityScheme = SCALED_PRIORITIES;
-              if (bigStepFlag && bigStep != 0)
-                fatalError("Do not set BIG-STEP when using SCALED-PRIORITIES",lineNumber);
-              if (smallStepFlag && smallStep != 1)
-                fatalError("Do not set SMALL-STEP when usuing SCALED-PRIORITIES",lineNumber);
-              bigStep = 0;
-            }
             else if (option.equals("EXPLICIT-PRIORITIES"))
               priorityScheme = EXPLICIT_PRIORITIES;
             else if (option.startsWith("SMALL-STEP=")) {
@@ -182,18 +368,12 @@ public class TradeMaximizer {
               if (!num.matches("\\d+"))
                 fatalError("SMALL-STEP argument must be a non-negative integer",lineNumber);
               smallStep = Integer.parseInt(num);
-              if (priorityScheme == SCALED_PRIORITIES && smallStep != 1)
-                fatalError("Do not set SMALL-STEP when usuing SCALED-PRIORITIES",lineNumber);
-              smallStepFlag = true;
             }
             else if (option.startsWith("BIG-STEP=")) {
               String num = option.substring(9);
               if (!num.matches("\\d+"))
                 fatalError("BIG-STEP argument must be a non-negative integer",lineNumber);
               bigStep = Integer.parseInt(num);
-              if (priorityScheme == SCALED_PRIORITIES && bigStep != 0)
-                fatalError("Do not set BIG-STEP when usuing SCALED-PRIORITIES",lineNumber);
-              bigStepFlag = true;
             }
             else if (option.startsWith("NONTRADE-COST=")) {
               String num = option.substring(14);
@@ -211,7 +391,28 @@ public class TradeMaximizer {
               String num = option.substring(5);
               if (!num.matches("[1-9]\\d*"))
                 fatalError("SEED argument must be a positive integer",lineNumber);
-              graph.setSeed(Long.parseLong(num));
+              seed = Long.parseLong(num);
+              graph.setSeed(seed);
+            }
+            else if (option.equals("VERBOSE"))
+              verbose = true;
+            else if (option.equals("DEBUG"))
+              debug = true;
+            else if (option.startsWith("METRIC=")) {
+              String met = option.substring(7);
+              if (met.matches("USERS-TRADING"))
+                metric = new MetricUsersTrading();
+              else if (met.matches("USERS-SOS"))
+                metric = new MetricUsersSumOfSquares();
+              else if (met.startsWith("FAVOR-USER=")) {
+                String user = met.substring(11);
+                metric = new MetricFavorUser(user);
+              }
+              else if (met.matches("CHAIN-SIZES-SOS")) {
+                // This is the default
+              }
+	      else
+                fatalError("Unknown metric option \""+met+"\"",lineNumber);
             }
             else
               fatalError("Unknown option \""+option+"\"",lineNumber);
@@ -324,6 +525,148 @@ public class TradeMaximizer {
       fatalError(e.getMessage());
       return null;
     }
+  }
+
+  String parseArgs(String[] args, boolean doit) {
+    int c, optind;
+    LongOpt[] longopts = new LongOpt[22];
+
+    longopts[0] = new LongOpt("help",
+        LongOpt.NO_ARGUMENT, null, 'h');
+    longopts[1] = new LongOpt("allow-dummies",
+        LongOpt.OPTIONAL_ARGUMENT, null, 'd');
+    longopts[2] = new LongOpt("require-colons",
+        LongOpt.OPTIONAL_ARGUMENT, null, 'c');
+    longopts[3] = new LongOpt("require-usernames",
+        LongOpt.OPTIONAL_ARGUMENT, null, 'u');
+    longopts[4] = new LongOpt("hide-loops",
+        LongOpt.OPTIONAL_ARGUMENT, null, 'l');
+    longopts[5] = new LongOpt("hide-summary",
+        LongOpt.OPTIONAL_ARGUMENT, null, 's');
+    longopts[6] = new LongOpt("hide-nontrades",
+        LongOpt.OPTIONAL_ARGUMENT, null, 'n');
+    longopts[7] = new LongOpt("hide-errors",
+        LongOpt.OPTIONAL_ARGUMENT, null, 'e');
+    longopts[8] = new LongOpt("hide-stats",
+        LongOpt.OPTIONAL_ARGUMENT, null, 't');
+    longopts[9] = new LongOpt("hide-repeats",
+        LongOpt.OPTIONAL_ARGUMENT, null, 'r');
+    longopts[10] = new LongOpt("case-sensitive",
+        LongOpt.OPTIONAL_ARGUMENT, null, 'C');
+    longopts[11] = new LongOpt("sort-by-item",
+        LongOpt.OPTIONAL_ARGUMENT, null, 'i');
+    longopts[12] = new LongOpt("small-step",
+        LongOpt.REQUIRED_ARGUMENT, null, 'm');
+    longopts[13] = new LongOpt("big-step",
+        LongOpt.REQUIRED_ARGUMENT, null, 'b');
+    longopts[14] = new LongOpt("nontrade-cost",
+        LongOpt.REQUIRED_ARGUMENT, null, 'N');
+    longopts[15] = new LongOpt("seed",
+        LongOpt.REQUIRED_ARGUMENT, null, 'S');
+    longopts[16] = new LongOpt("iterations",
+        LongOpt.REQUIRED_ARGUMENT, null, 'I');
+    longopts[17] = new LongOpt("priorities",
+        LongOpt.OPTIONAL_ARGUMENT, null, 'p');
+    longopts[18] = new LongOpt("show-missing",
+        LongOpt.OPTIONAL_ARGUMENT, null, 'G');
+    longopts[19] = new LongOpt("show-elapsed-time",
+        LongOpt.OPTIONAL_ARGUMENT, null, 'T');
+    longopts[20] = new LongOpt("metric",
+        LongOpt.REQUIRED_ARGUMENT, null, 'M');
+    longopts[21] = new LongOpt("verbose",
+        LongOpt.NO_ARGUMENT, null, 'v');
+
+    Getopt g = new Getopt("TradeMaximizer", args,
+        "hdculsnetrCim:b:N:S:I:p:GTM:v", longopts);
+
+    while( (c = g.getopt()) != -1 ) {
+      String arg = g.getOptarg();
+      boolean bool = true;
+      if (arg != null && (arg.equalsIgnoreCase("false")
+                           || arg.equalsIgnoreCase("off") || arg.equals("0")))
+        bool = false;
+
+      if (doit) switch( c ) {
+        case 'h' :
+          System.err.println("TradeMaximizer " + version + "\n" +
+"Please see http://www.boardgamegeek.com/wiki/page/TradeMaximizer for details\n"
++ "on each option.  For binary style options optional argument can be\n" +
+"'false', 'off' or '0', anything else ia sssumed true/on");
+
+          int i;
+          for (i = 0 ; i < longopts.length ; i++) {
+            System.out.println("    -" + (char)longopts[i].getVal()
+              + " --" + longopts[i].getName());
+          }
+          break;
+        case 'd' : allowDummies = bool; break;
+        case 'c' : requireColons = bool; break;
+        case 'u' : requireUsernames = bool; break;
+        case 'l' : showLoops = ! bool; break;
+        case 's' : showSummary = ! bool; break;
+        case 'n' : showNonTrades = ! bool; break;
+        case 'e' : showErrors = ! bool; break;
+        case 't' : showStats = ! bool; break;
+        case 'r' : showRepeats = ! bool; break;
+        case 'C' : caseSensitive = bool; break;
+        case 'i' : sortByItem = bool; break;
+        case 'm' : smallStep = Integer.parseInt(arg); break;
+        case 'b' : bigStep = Integer.parseInt(arg); break;
+        case 'N' : nonTradeCost = Long.parseLong(arg); break;
+        case 'I' : iterations = Integer.parseInt(arg); break;
+        case 'G' : showMissing = bool; break;
+        case 'v' : verbose = bool; break;
+        case 'T' : showElapsedTime = bool; break;
+        case 'S' :
+          seed = Long.parseLong(arg);
+          graph.setSeed(seed);
+          break;
+        case 'p' :
+          if( arg == null ) arg = "linear";
+
+          if( arg.equalsIgnoreCase("linear") )
+            priorityScheme = LINEAR_PRIORITIES;
+          else if( arg.equalsIgnoreCase("triangle") )
+            priorityScheme = TRIANGLE_PRIORITIES;
+          else if( arg.equalsIgnoreCase("square") )
+            priorityScheme = SQUARE_PRIORITIES;
+          else if( arg.equalsIgnoreCase("scaled") )
+            priorityScheme = SCALED_PRIORITIES;
+          else if( arg.equalsIgnoreCase("explicit") )
+            priorityScheme = EXPLICIT_PRIORITIES;
+          else if( arg.equalsIgnoreCase("none") )
+            priorityScheme = NO_PRIORITIES;
+	  else
+            fatalError("Unknown priority type: " + arg);
+          break;
+        case 'M' :
+          String met = arg.toUpperCase();
+          if (met.matches("USERS-TRADING"))
+            metric = new MetricUsersTrading();
+          else if (met.matches("USERS-SOS"))
+            metric = new MetricUsersSumOfSquares();
+          else if (met.matches("COMBINE-SHIPPING"))
+            metric = new MetricCombineShipping();
+          else if (met.startsWith("FAVOR-USER=")) {
+            String user = met.substring(11);
+            metric = new MetricFavorUser(user);
+          }
+          else if (met.matches("CHAIN-SIZES-SOS"))
+            metric = new MetricSumSquares();
+          else
+            fatalError("Unknown metric: " + met);
+          break;
+        case '?' :
+	  fatalError("Exiting due to unknown or badly form command line option");
+          break;
+        default :
+          break;
+      } // switch
+    } // while
+
+    optind = g.getOptind();
+
+    return optind < args.length ? args[optind] : null;
   }
 
   void fatalError(String msg) {
@@ -600,6 +943,14 @@ public class TradeMaximizer {
   String pad(String name) {
     while (name.length() < width) name += " ";
     return name;
+  }
+
+  String toHexString(byte[] bytes) {
+    String str = new String();
+
+    for (byte b : bytes) str = str + Integer.toHexString(b & 0xff);
+
+    return str;
   }
 
 } // end TradeMaximizer
